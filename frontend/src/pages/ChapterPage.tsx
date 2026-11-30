@@ -11,6 +11,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { getErrorMessage } from "../api/client";
 import { notebookApi } from "../api/notebook";
 import NoteEditor from "../components/NoteEditor";
+import NoteReader from "../components/NoteReader";
 import { ErrorState, LoadingState } from "../components/LoadState";
 import type { Chapter, Note, Subject } from "../types";
 
@@ -18,6 +19,7 @@ export default function ChapterPage() {
   const { subjectId = "", chapterId = "" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const noteQuery = searchParams.get("note");
+  const isEditingNote = noteQuery === "new" || searchParams.get("edit") === "true";
   const [chapter, setChapter] = useState<Chapter | null>(null);
   const [subject, setSubject] = useState<Subject | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -55,6 +57,10 @@ export default function ChapterPage() {
     setSearchParams({ note: note.id });
   }
 
+  function editNote(noteId: string) {
+    setSearchParams({ note: noteId, edit: "true" });
+  }
+
   function closeEditor() {
     setSearchParams({});
   }
@@ -74,6 +80,40 @@ export default function ChapterPage() {
   if (loading) return <LoadingState label="Opening chapter..." />;
   if (error && !chapter) return <ErrorState message={error} onRetry={() => void loadChapterData()} />;
   if (!chapter || !subject) return <ErrorState message="This chapter could not be found." />;
+
+  if (noteQuery && !isEditingNote) {
+    return (
+      <NoteReader
+        noteId={noteQuery}
+        subjectId={subject.id}
+        subjectName={subject.name}
+        chapterId={chapter.id}
+        chapterTitle={chapter.title}
+        onEdit={() => editNote(noteQuery)}
+        onClose={closeEditor}
+      />
+    );
+  }
+
+  if (noteQuery && isEditingNote) {
+    return (
+      <NoteEditor
+        key={noteQuery}
+        chapterId={chapter.id}
+        chapterTitle={chapter.title}
+        noteId={noteQuery}
+        onClose={closeEditor}
+        onSaved={(updatedNote) => {
+          setNotes((current) => current.map((note) => note.id === updatedNote.id ? updatedNote : note));
+          setSearchParams({ note: updatedNote.id });
+        }}
+        onCreated={(createdNote) => {
+          setNotes((current) => [...current.filter((note) => note.id !== createdNote.id), createdNote]);
+          setSearchParams({ note: createdNote.id });
+        }}
+      />
+    );
+  }
 
   return (
     <>
@@ -143,7 +183,7 @@ export default function ChapterPage() {
                     </span>
                   </button>
                   <div className="flex shrink-0 items-center gap-1">
-                    <button onClick={() => openNote(note)} className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-mint hover:text-forest" aria-label={`Edit ${note.title}`}>
+                    <button onClick={() => openNote(note)} className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-mint hover:text-forest" aria-label={`Read ${note.title}`}>
                       <ArrowUpRight size={15} />
                     </button>
                     <button onClick={() => void deleteNote(note)} className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:bg-red-50 hover:text-red-700" aria-label={`Delete ${note.title}`}>
@@ -157,22 +197,6 @@ export default function ChapterPage() {
         )}
       </section>
 
-      {noteQuery && (
-        <NoteEditor
-          key={noteQuery}
-          chapterId={chapter.id}
-          chapterTitle={chapter.title}
-          noteId={noteQuery}
-          onClose={closeEditor}
-          onSaved={(updatedNote) => {
-            setNotes((current) => current.map((note) => note.id === updatedNote.id ? updatedNote : note));
-          }}
-          onCreated={(createdNote) => {
-            setNotes((current) => [...current.filter((note) => note.id !== createdNote.id), createdNote]);
-            setSearchParams({ note: createdNote.id });
-          }}
-        />
-      )}
     </>
   );
 }

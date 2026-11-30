@@ -56,9 +56,13 @@ describe("NoteEditor", () => {
 
     await user.click(screen.getByRole("button", { name: /dictate with wispr/i }));
 
-    expect(screen.getByRole("textbox", { name: "Raw dictated note text" })).toHaveFocus();
-    expect(screen.getByText(/Press your configured Wispr Flow shortcut/i)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Note body" })).toHaveFocus();
+    expect(screen.getByText(/Press your configured Wispr Flow shortcut to start dictating\. On Mac/i)).toBeInTheDocument();
     expect(screen.queryByText(/recording started/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /dictate with wispr/i })).toHaveAttribute(
+      "title",
+      "Focuses the text editor; it does not start Wispr Flow.",
+    );
   });
 
   it("closes an untouched draft without a discard confirmation", async () => {
@@ -98,10 +102,9 @@ describe("NoteEditor", () => {
       />,
     );
 
-    await user.type(
-      screen.getByRole("textbox", { name: "Raw dictated note text" }),
-      "what is database it stores information",
-    );
+    const editor = screen.getByRole("textbox", { name: "Note body" });
+    await user.type(editor, "what is database it stores information");
+    await user.click(screen.getByText("Structure & Polish (optional)"));
     await user.click(screen.getByRole("button", { name: "Structure & Polish" }));
 
     expect(await screen.findByText("Basic formatting used — local AI model unavailable.")).toBeInTheDocument();
@@ -110,11 +113,7 @@ describe("NoteEditor", () => {
       "Databases",
     );
 
-    await user.clear(screen.getByLabelText("Note title"));
-    await user.type(screen.getByLabelText("Note title"), "Database notes");
-    await user.clear(screen.getByRole("textbox", { name: "Block 2 text" }));
-    await user.type(screen.getByRole("textbox", { name: "Block 2 text" }), "Reviewed definition.");
-    await user.click(screen.getByRole("button", { name: "Save finalized note" }));
+    await user.click(screen.getByRole("button", { name: "Save note" }));
 
     await waitFor(() => expect(notebookApi.createNote).toHaveBeenCalled());
     const payload = vi.mocked(notebookApi.createNote).mock.calls[0][1] as NoteRequest;
@@ -122,9 +121,41 @@ describe("NoteEditor", () => {
       title: "Database notes",
       structuredContent: [
         { type: "QUESTION", text: "What is a database?", headingLevel: undefined, emphasized: false },
-        { type: "DEFINITION", text: "Reviewed definition.", headingLevel: undefined, emphasized: false },
+        { type: "DEFINITION", text: "A database stores related information.", headingLevel: undefined, emphasized: false },
       ],
     });
     expect(JSON.stringify(payload)).not.toContain("what is database it stores information");
+  });
+
+  it("loads saved structured notes, edits them, and persists the approved update", async () => {
+    const user = userEvent.setup();
+    vi.mocked(notebookApi.getNote).mockResolvedValue(savedNote);
+    vi.mocked(notebookApi.updateNote).mockResolvedValue({
+      ...savedNote,
+      title: "Revised database notes",
+    });
+    const onSaved = vi.fn();
+
+    render(
+      <NoteEditor
+        chapterId="chapter-1"
+        chapterTitle="Databases"
+        noteId="note-1"
+        onClose={vi.fn()}
+        onSaved={onSaved}
+        onCreated={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("What is a database?")).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Note title"));
+    await user.type(screen.getByLabelText("Note title"), "Revised database notes");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(notebookApi.updateNote).toHaveBeenCalledWith(
+      "note-1",
+      expect.objectContaining({ title: "Revised database notes" }),
+    ));
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ title: "Revised database notes" }));
   });
 });

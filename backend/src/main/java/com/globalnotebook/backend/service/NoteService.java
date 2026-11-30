@@ -51,6 +51,8 @@ public class NoteService {
     public NoteResponse update(UUID id, NoteRequest request) {
         Note note = requireNote(id);
         note.setTitle(request.title());
+        note.replaceStructuredContent(List.of());
+        noteRepository.flush();
         note.replaceStructuredContent(toEntities(request.structuredContent()));
         note.setPlainText(toPlainText(request.structuredContent()));
         return toResponse(noteRepository.saveAndFlush(note));
