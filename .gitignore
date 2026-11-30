@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.vitest/
+frontend/*.tsbuildinfo
